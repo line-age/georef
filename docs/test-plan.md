@@ -222,7 +222,7 @@ curl -I http://localhost:8080/iiif/{id}/info.json
 ### 8b. Service credential bypass
 ```sh
 curl -I http://localhost:8080/iiif/{id}/info.json \
-  -H "Authorization: Bearer <API_TOKEN>"
+  -H "Authorization: Bearer <IIIF_TOKEN>"
 ```
 **Expected:** `200 OK` with `Cache-Control: private`.
 
@@ -268,7 +268,7 @@ curl -I http://localhost:8080/iiif/{id}/manifest
 ### 9d. Service credential grants access to private sheet
 ```sh
 curl -I http://localhost:8080/iiif/{id}/info.json \
-  -H "Authorization: Bearer <API_TOKEN>"
+  -H "Authorization: Bearer <IIIF_TOKEN>"
 ```
 **Expected:** `200 OK` with `Cache-Control: private`.
 

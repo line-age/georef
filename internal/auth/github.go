@@ -47,7 +47,8 @@ type Config struct {
 	SecureCookies      bool     // set false only in local HTTP development
 	SessionMaxAge      int      // session lifetime in seconds; 0 means use defaultSessionMaxAge (7 days)
 	IIIFAuthRequired   bool     // when true, IIIF endpoints require a session or service credential
-	APIToken           string   // bearer token for programmatic API and IIIF access
+	APIToken           string   // bearer token for programmatic write access (POST/PATCH/DELETE /sheets)
+	IIIFToken          string   // bearer token for IIIF read access when IIIF_AUTH_REQUIRED=true (e.g. Allmaps)
 }
 
 // Authenticator handles the GitHub OAuth2 flow, session cookies, and login middleware.
@@ -59,7 +60,8 @@ type Authenticator struct {
 	allowedTeams     map[string]bool
 	teamClient       githubTeamClient
 	iiifAuthRequired bool
-	apiToken string
+	apiToken  string
+	iiifToken string
 }
 
 // githubTeamClient fetches the teams an OAuth token holder belongs to.
@@ -120,7 +122,8 @@ func New(cfg Config) *Authenticator {
 		allowedTeams:      allowedTeams,
 		teamClient:        &httpTeamClient{oauthConfig: oauthCfg},
 		iiifAuthRequired: cfg.IIIFAuthRequired,
-		apiToken: cfg.APIToken,
+		apiToken:  cfg.APIToken,
+		iiifToken: cfg.IIIFToken,
 	}
 }
 
@@ -292,11 +295,11 @@ func (authenticator *Authenticator) IsLoggedIn(r *http.Request) bool {
 	if authenticator.disabled {
 		return true
 	}
-	if authenticator.apiToken != "" {
+	if authenticator.iiifToken != "" {
 		authHeader := r.Header.Get("Authorization")
 		if strings.HasPrefix(authHeader, bearerPrefix) {
 			provided := authHeader[len(bearerPrefix):]
-			if subtle.ConstantTimeCompare([]byte(provided), []byte(authenticator.apiToken)) == 1 {
+			if subtle.ConstantTimeCompare([]byte(provided), []byte(authenticator.iiifToken)) == 1 {
 				return true
 			}
 		}
@@ -312,7 +315,7 @@ func (authenticator *Authenticator) IsLoggedIn(r *http.Request) bool {
 // RequireIIIFAuth is middleware that gates IIIF access when IIIF_AUTH_REQUIRED is true.
 // A request passes when:
 //   - IIIF auth is off, or auth is disabled
-//   - the request carries Authorization: Bearer <API_TOKEN>
+//   - the request carries Authorization: Bearer <IIIF_TOKEN>
 //   - the request has a valid authenticated session
 //
 // All other requests receive 401.
@@ -321,12 +324,12 @@ func (authenticator *Authenticator) RequireIIIFAuth(next http.Handler) http.Hand
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Service credential: machine-to-machine access (e.g. Allmaps tile server).
-		if authenticator.apiToken != "" {
+		// IIIF token: machine-to-machine access (e.g. Allmaps tile server).
+		if authenticator.iiifToken != "" {
 			authHeader := r.Header.Get("Authorization")
 			if strings.HasPrefix(authHeader, bearerPrefix) {
 				providedToken := authHeader[len(bearerPrefix):]
-				if subtle.ConstantTimeCompare([]byte(providedToken), []byte(authenticator.apiToken)) == 1 {
+				if subtle.ConstantTimeCompare([]byte(providedToken), []byte(authenticator.iiifToken)) == 1 {
 					next.ServeHTTP(w, r)
 					return
 				}

@@ -81,6 +81,7 @@ func main() {
 		SessionMaxAge:      cfg.SessionMaxAge,
 		IIIFAuthRequired:   cfg.IIIFAuthRequired,
 		APIToken:           cfg.APIToken,
+		IIIFToken:          cfg.IIIFToken,
 	})
 	apiHandler := api.New(sheets, appStore, imageProxy, authenticator, api.Config{
 		BaseURL:              cfg.BaseURL,

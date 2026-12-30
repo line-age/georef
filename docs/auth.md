@@ -84,7 +84,7 @@ to `GET /iiif/…` must pass one of:
 
 1. **GitHub session** — a cookie from a completed OAuth login (same session used
    for write access). The session must have `authenticated=true`.
-2. **Service credential** — `Authorization: Bearer <API_TOKEN>` header.
+2. **Service credential** — `Authorization: Bearer <IIIF_TOKEN>` header.
    The token is compared with `crypto/subtle.ConstantTimeCompare` to prevent
    timing attacks. This is intended for server-side callers such as the Allmaps
    Tile Server that cannot go through a browser login.
