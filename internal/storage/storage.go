@@ -34,4 +34,14 @@ type Store interface {
 	// PyramidalTIFFPath returns the filesystem path or S3 URI that the image server
 	// uses to read the pyramidal TIFF directly. The format depends on the backend.
 	PyramidalTIFFPath(ctx context.Context, id string) (string, error)
+
+	// SaveUploadPart writes one chunk of a multipart upload to temporary storage.
+	SaveUploadPart(ctx context.Context, uploadID string, partNumber int, r io.Reader) error
+
+	// OpenUploadPart returns a reader for one chunk of a multipart upload.
+	// The caller must close the returned ReadCloser.
+	OpenUploadPart(ctx context.Context, uploadID string, partNumber int) (io.ReadCloser, error)
+
+	// DeleteUploadParts removes all temporary chunks for a multipart upload.
+	DeleteUploadParts(ctx context.Context, uploadID string) error
 }

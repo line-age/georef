@@ -14,6 +14,8 @@ import (
 const (
 	keyOriginalScan  = "sheets/%s/original"
 	keyPyramidalTIFF = "sheets/%s/pyramid.tif"
+	keyUploadPart    = "uploads/%s/part_%04d"
+	keyUploadPrefix  = "uploads/%s/"
 	s3URITemplate    = "s3://%s/%s"
 )
 
@@ -114,4 +116,51 @@ func (store *s3Store) SavePyramidalTIFF(ctx context.Context, id string, reader i
 
 func (store *s3Store) PyramidalTIFFPath(_ context.Context, id string) (string, error) {
 	return fmt.Sprintf(s3URITemplate, store.bucket, fmt.Sprintf(keyPyramidalTIFF, id)), nil
+}
+
+func (store *s3Store) SaveUploadPart(ctx context.Context, uploadID string, partNumber int, r io.Reader) error {
+	key := fmt.Sprintf(keyUploadPart, uploadID, partNumber)
+	if _, err := store.uploader.Upload(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(store.bucket),
+		Key:    aws.String(key),
+		Body:   r,
+	}); err != nil {
+		return fmt.Errorf("upload part %d for %s: %w", partNumber, uploadID, err)
+	}
+	return nil
+}
+
+func (store *s3Store) OpenUploadPart(ctx context.Context, uploadID string, partNumber int) (io.ReadCloser, error) {
+	key := fmt.Sprintf(keyUploadPart, uploadID, partNumber)
+	output, err := store.s3Client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(store.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get part %d for %s: %w", partNumber, uploadID, err)
+	}
+	return output.Body, nil
+}
+
+func (store *s3Store) DeleteUploadParts(ctx context.Context, uploadID string) error {
+	prefix := fmt.Sprintf(keyUploadPrefix, uploadID)
+	paginator := s3.NewListObjectsV2Paginator(store.s3Client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(store.bucket),
+		Prefix: aws.String(prefix),
+	})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return fmt.Errorf("list parts for %s: %w", uploadID, err)
+		}
+		for _, obj := range page.Contents {
+			if _, err := store.s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+				Bucket: aws.String(store.bucket),
+				Key:    obj.Key,
+			}); err != nil {
+				return fmt.Errorf("delete part %s: %w", *obj.Key, err)
+			}
+		}
+	}
+	return nil
 }

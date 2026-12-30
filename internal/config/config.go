@@ -33,6 +33,7 @@ type ServerConfig struct {
 	ShutdownTimeout          time.Duration // graceful shutdown window; default 30s
 	Addr                    string
 	MaxUploadSize           int64         // bytes; default 1 GB
+	MaxPartSize             int64         // maximum bytes per multipart upload chunk; default 200 MB
 	MultipartFormOverhead   int64         // bytes added to MaxUploadSize when limiting the full multipart body; default 1024
 	IIIFStatusCacheTTL      time.Duration // how long IIIF sheet status lookups are cached in memory; default 5s
 
@@ -76,6 +77,10 @@ const (
 // LoadServer reads and validates the server configuration from the environment.
 func LoadServer() (*ServerConfig, error) {
 	maxUploadSize, err := envInt64("MAX_UPLOAD_SIZE", 1<<30)
+	if err != nil {
+		return nil, err
+	}
+	maxPartSize, err := envInt64("MAX_PART_SIZE", 200<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -168,6 +173,7 @@ func LoadServer() (*ServerConfig, error) {
 		ShutdownTimeout:          shutdownTimeout,
 		Addr:                     envWithDefault("ADDR", ":8080"),
 		MaxUploadSize:            maxUploadSize,
+		MaxPartSize:              maxPartSize,
 		MultipartFormOverhead:    multipartFormOverhead,
 		AuthRequired:             envWithDefault("AUTH_REQUIRED", "true") != "false",
 		GitHubClientID:           readEnv("GITHUB_CLIENT_ID"),

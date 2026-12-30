@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -47,6 +48,22 @@ func (store *localStore) SavePyramidalTIFF(_ context.Context, id string, reader 
 
 func (store *localStore) PyramidalTIFFPath(_ context.Context, id string) (string, error) {
 	return store.tiffPath(id), nil
+}
+
+func (store *localStore) SaveUploadPart(_ context.Context, uploadID string, partNumber int, r io.Reader) error {
+	return atomicWrite(store.partPath(uploadID, partNumber), r)
+}
+
+func (store *localStore) OpenUploadPart(_ context.Context, uploadID string, partNumber int) (io.ReadCloser, error) {
+	return os.Open(store.partPath(uploadID, partNumber))
+}
+
+func (store *localStore) DeleteUploadParts(_ context.Context, uploadID string) error {
+	return os.RemoveAll(filepath.Join(store.root, "uploads", uploadID))
+}
+
+func (store *localStore) partPath(uploadID string, partNumber int) string {
+	return filepath.Join(store.root, "uploads", uploadID, fmt.Sprintf("part_%04d", partNumber))
 }
 
 func (store *localStore) scanPath(id string) string {

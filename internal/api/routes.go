@@ -37,6 +37,14 @@ func (handler *Handler) Routes() http.Handler {
 	router.With(handler.authenticator.RequireLogin).Patch("/sheets/{id}", handler.updateSheet)
 	router.With(handler.authenticator.RequireLogin).Delete("/sheets/{id}", handler.deleteSheet)
 
+	// Multipart upload API — for large files that exceed proxy body size limits.
+	// POST /uploads           → initiate, returns upload_id
+	// PUT  /uploads/{id}/parts/{n} → upload part n (1-indexed, raw binary body)
+	// POST /uploads/{id}/complete  → assemble all parts and create a sheet
+	router.With(handler.authenticator.RequireLogin).Post("/uploads", handler.initiateUpload)
+	router.With(handler.authenticator.RequireLogin).Put("/uploads/{id}/parts/{n}", handler.uploadPart)
+	router.With(handler.authenticator.RequireLogin).Post("/uploads/{id}/complete", handler.completeUpload)
+
 	// IIIF Presentation API and Image API.
 	// CORS is required so browser-based IIIF viewers can fetch manifests, info.json
 	// and tiles cross-origin. RequireIIIFAuth is a no-op when IIIF_AUTH_REQUIRED is false

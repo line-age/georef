@@ -9,12 +9,14 @@ import (
 	"github.com/line-age/georef/internal/proxy"
 	"github.com/line-age/georef/internal/sheet"
 	"github.com/line-age/georef/internal/storage"
+	"github.com/line-age/georef/internal/upload"
 )
 
 // Handler holds the shared dependencies for all HTTP handlers.
 type Handler struct {
-	sheets               sheet.Accessor // direct accessor used by sheet API handlers (always fresh)
-	iiifSheets           sheet.Accessor // TTL-cached accessor used by IIIF handlers only
+	sheets               sheet.Accessor  // direct accessor used by sheet API handlers (always fresh)
+	iiifSheets           sheet.Accessor  // TTL-cached accessor used by IIIF handlers only
+	uploads              upload.Accessor // accessor for in-progress multipart uploads
 	store                storage.Store
 	imageProxy           *proxy.Proxy
 	authenticator        *auth.Authenticator
@@ -25,6 +27,7 @@ type Handler struct {
 	retryAfterSeconds    string
 	multipartMemoryLimit  int64
 	maxUploadSize         int64
+	maxPartSize           int64
 	multipartFormOverhead int64
 	openAPISpec          []byte
 	corsAllowedOrigins   []string
@@ -39,6 +42,7 @@ type Config struct {
 	RetryAfterSeconds    int
 	MultipartMemoryLimit  int64
 	MaxUploadSize         int64
+	MaxPartSize           int64         // maximum bytes per multipart upload chunk; default 200 MB
 	MultipartFormOverhead int64         // extra bytes allowed above MaxUploadSize for multipart boundary and form fields; default 1024
 	IIIFStatusCacheTTL    time.Duration // how long IIIF sheet status lookups are cached; 0 disables the cache
 	OpenAPISpec          []byte        // embedded OpenAPI spec served at GET /docs/openapi.yaml
@@ -47,7 +51,7 @@ type Config struct {
 
 // New returns a Handler wired to the given dependencies.
 // authenticator may be nil; auth.New with an empty ClientID produces a disabled (passthrough) Authenticator.
-func New(sheets sheet.Accessor, store storage.Store, imageProxy *proxy.Proxy, authenticator *auth.Authenticator, cfg Config) *Handler {
+func New(sheets sheet.Accessor, uploads upload.Accessor, store storage.Store, imageProxy *proxy.Proxy, authenticator *auth.Authenticator, cfg Config) *Handler {
 	if authenticator == nil {
 		authenticator = auth.New(auth.Config{}) // disabled passthrough
 	}
@@ -61,6 +65,7 @@ func New(sheets sheet.Accessor, store storage.Store, imageProxy *proxy.Proxy, au
 	}
 	return &Handler{
 		sheets:                sheets,
+		uploads:               uploads,
 		iiifSheets:            sheet.NewCachedAccessor(sheets, cfg.IIIFStatusCacheTTL),
 		store:                 store,
 		imageProxy:            imageProxy,
@@ -72,6 +77,7 @@ func New(sheets sheet.Accessor, store storage.Store, imageProxy *proxy.Proxy, au
 		retryAfterSeconds:     fmt.Sprintf("%d", cfg.RetryAfterSeconds),
 		multipartMemoryLimit:  cfg.MultipartMemoryLimit,
 		maxUploadSize:         cfg.MaxUploadSize,
+		maxPartSize:           cfg.MaxPartSize,
 		multipartFormOverhead: formOverhead,
 		openAPISpec:           cfg.OpenAPISpec,
 		corsAllowedOrigins:    corsOrigins,

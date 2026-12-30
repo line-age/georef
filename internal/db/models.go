@@ -55,6 +55,23 @@ func (ns NullSheetStatus) Value() (driver.Value, error) {
 	return string(ns.SheetStatus), nil
 }
 
+type MultipartUpload struct {
+	ID          string
+	Title       string
+	Institution string
+	SourceUrl   string
+	RightsNote  string
+	Public      bool
+	TotalParts  int32
+	CreatedAt   pgtype.Timestamptz
+}
+
+type MultipartUploadPart struct {
+	UploadID   string
+	PartNumber int32
+	ReceivedAt pgtype.Timestamptz
+}
+
 type Sheet struct {
 	ID               string
 	Title            string

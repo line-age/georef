@@ -267,3 +267,57 @@ flowchart TD
   complete as the file transfers.
 - **No framework.** The form uses plain HTML and vanilla JS. The server renders
   it with Go's `html/template` package.
+
+## Multipart upload flow
+
+For files too large for a single HTTP request (e.g. when a reverse proxy enforces
+a body size limit), clients use the three-step multipart upload API instead of
+`POST /sheets`. Each step is a separate HTTP request; no single request carries
+the full file.
+
+All three endpoints require the same auth as `POST /sheets` (GitHub session or
+`API_TOKEN` bearer token). The maximum chunk size is controlled by `MAX_PART_SIZE`
+(default 200 MB).
+
+```
+POST /uploads
+  body: { title, institution, source_url, rights_note, public, total_parts }
+  → 201 { upload_id }
+
+PUT /uploads/{upload_id}/parts/{n}   (repeat for n = 1 … total_parts)
+  body: raw binary chunk (max MAX_PART_SIZE bytes)
+  → 204
+
+POST /uploads/{upload_id}/complete
+  → 202 { id, sheet_url, iiif_base_url, manifest_url }
+```
+
+```mermaid
+flowchart TD
+    A([client splits file into N chunks]) --> B[POST /uploads\ntotal_parts=N]
+    B --> C{201?}
+    C -->|no| Z([abort])
+    C -->|yes| D[upload_id returned]
+    D --> E[PUT /uploads/id/parts/1]
+    E --> F[PUT /uploads/id/parts/2 … N]
+    F --> G[POST /uploads/id/complete]
+    G --> H{202?}
+    H -->|conflict: missing parts| F
+    H -->|yes| I[sheet created\nworker queued]
+    I --> J([same worker flow as POST /sheets])
+```
+
+### Key points
+
+- **Parts are 1-indexed.** Part 1 is the first chunk; part `total_parts` is the last.
+- **Parts may arrive out of order.** The server records each part independently;
+  assembly happens only on `complete`, which reads parts in order 1 … N.
+- **Re-sending a part is safe.** The DB upsert ignores duplicate part numbers;
+  the storage layer overwrites the previous chunk.
+- **`complete` is idempotent only before the sheet is created.** Once the sheet
+  row exists the upload record is deleted, so a second `complete` returns 404.
+- **Cleanup on complete.** After the sheet is created, the upload record and all
+  stored chunks are deleted. If `complete` fails mid-way, chunks remain in
+  storage until manually cleaned or the upload record is deleted.
+- **Worker flow is identical.** The assembled file is stored as the original scan
+  and processed by the worker exactly as if uploaded via `POST /sheets`.

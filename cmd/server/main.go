@@ -17,6 +17,7 @@ import (
 	"github.com/line-age/georef/internal/proxy"
 	"github.com/line-age/georef/internal/sheet"
 	"github.com/line-age/georef/internal/storage"
+	"github.com/line-age/georef/internal/upload"
 )
 
 const (
@@ -54,6 +55,7 @@ func main() {
 	defer pool.Close()
 
 	sheets := sheet.NewRepository(pool)
+	uploads := upload.NewRepository(pool)
 	appStore, err := selectStore(ctx, cfg.StorageBackend, cfg.StorageRoot, storage.S3Config{
 		Bucket:   cfg.S3Bucket,
 		Region:   cfg.S3Region,
@@ -83,7 +85,7 @@ func main() {
 		APIToken:           cfg.APIToken,
 		IIIFToken:          cfg.IIIFToken,
 	})
-	apiHandler := api.New(sheets, appStore, imageProxy, authenticator, api.Config{
+	apiHandler := api.New(sheets, uploads, appStore, imageProxy, authenticator, api.Config{
 		BaseURL:              cfg.BaseURL,
 		ImageServerURL:       cfg.ImageServerURL,
 		IIIFImageAPIVersion:  cfg.IIIFImageAPIVersion,
@@ -91,6 +93,7 @@ func main() {
 		RetryAfterSeconds:    cfg.RetryAfterSeconds,
 		MultipartMemoryLimit:  cfg.MultipartMemoryLimit,
 		MaxUploadSize:         cfg.MaxUploadSize,
+		MaxPartSize:           cfg.MaxPartSize,
 		MultipartFormOverhead: cfg.MultipartFormOverhead,
 		IIIFStatusCacheTTL:   cfg.IIIFStatusCacheTTL,
 		OpenAPISpec:          georef.OpenAPISpec,
