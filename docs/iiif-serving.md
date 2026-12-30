@@ -58,7 +58,7 @@ flowchart TD
 
 The `RequireIIIFAuth` middleware runs before the status check. When
 `IIIF_AUTH_REQUIRED=true`, a request with neither a valid GitHub session nor an
-`Authorization: Bearer <SERVICE_CREDENTIAL>` header is rejected with `401` before
+`Authorization: Bearer <API_TOKEN>` header is rejected with `401` before
 the sheet is ever looked up. See `docs/auth.md` for the full IIIF-auth design.
 
 ### Why the same check for every IIIF request

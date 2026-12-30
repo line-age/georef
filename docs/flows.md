@@ -42,7 +42,7 @@ flowchart TD
 - **`RequireLogin` middleware** checks only the session flag — no Postgres hit,
   no GitHub API call per request.
 - **`RequireIIIFAuth` middleware** gates IIIF endpoints when `IIIF_AUTH_REQUIRED=true`.
-  It accepts the same session cookie, or an `Authorization: Bearer <SERVICE_CREDENTIAL>`
+  It accepts the same session cookie, or an `Authorization: Bearer <API_TOKEN>`
   header for server-side callers that cannot use a browser session. When
   `IIIF_AUTH_REQUIRED` is false (the default), `RequireIIIFAuth` is a passthrough.
   See `docs/auth.md` for the full IIIF-auth design.

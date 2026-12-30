@@ -45,7 +45,7 @@ type ServerConfig struct {
 	SecureCookies      bool          // set false for local HTTP development; default true
 	SessionMaxAge      int           // session lifetime in seconds; default 604800 (7 days)
 	IIIFAuthRequired   bool          // gate IIIF endpoints globally; default false
-	ServiceCredential  string        // bearer token for machine-to-machine IIIF access
+	APIToken           string        // bearer token for programmatic API and IIIF access
 
 	// CORS
 	CORSAllowedOrigins []string // parsed from CORS_ALLOWED_ORIGINS; default ["*"]
@@ -177,7 +177,7 @@ func LoadServer() (*ServerConfig, error) {
 		SessionMaxAge:            sessionMaxAge,
 		IIIFStatusCacheTTL:       iiifStatusCacheTTL,
 		IIIFAuthRequired:         envWithDefault("IIIF_AUTH_REQUIRED", "false") == "true",
-		ServiceCredential:        readEnv("SERVICE_CREDENTIAL"),
+		APIToken:                 readEnv("API_TOKEN"),
 		CORSAllowedOrigins:       parseCORSOrigins(readEnv("CORS_ALLOWED_ORIGINS")),
 	}
 	required := []error{

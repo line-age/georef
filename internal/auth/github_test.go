@@ -52,7 +52,7 @@ func TestRequireLogin_NoSession_Returns401(t *testing.T) {
 	}
 }
 
-func TestRequireLogin_ValidServiceCredential_PassesThrough(t *testing.T) {
+func TestRequireLogin_ValidAPIToken_PassesThrough(t *testing.T) {
 	authenticator := auth.New(auth.Config{
 		AuthRequired:       true,
 		GitHubClientID:     "test-client-id",
@@ -60,7 +60,7 @@ func TestRequireLogin_ValidServiceCredential_PassesThrough(t *testing.T) {
 		AllowedTeams:       []string{"lineage/editors"},
 		SessionKey:         make([]byte, 32),
 		SecureCookies:      false,
-		ServiceCredential:  "super-secret-token",
+		APIToken:           "super-secret-token",
 	})
 
 	called := false
@@ -82,7 +82,7 @@ func TestRequireLogin_ValidServiceCredential_PassesThrough(t *testing.T) {
 	}
 }
 
-func TestRequireLogin_WrongServiceCredential_Returns401(t *testing.T) {
+func TestRequireLogin_WrongAPIToken_Returns401(t *testing.T) {
 	authenticator := auth.New(auth.Config{
 		AuthRequired:       true,
 		GitHubClientID:     "test-client-id",
@@ -90,7 +90,7 @@ func TestRequireLogin_WrongServiceCredential_Returns401(t *testing.T) {
 		AllowedTeams:       []string{"lineage/editors"},
 		SessionKey:         make([]byte, 32),
 		SecureCookies:      false,
-		ServiceCredential:  "super-secret-token",
+		APIToken:           "super-secret-token",
 	})
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

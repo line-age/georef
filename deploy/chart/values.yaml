@@ -20,7 +20,7 @@ server:
   # Extra environment, as name: value. See .env.example for what the server reads.
   env: {}
   # Secrets whose keys become environment variables, e.g. one holding GITHUB_CLIENT_ID,
-  # GITHUB_CLIENT_SECRET, SESSION_KEY and SERVICE_CREDENTIAL.
+  # GITHUB_CLIENT_SECRET, SESSION_KEY and API_TOKEN.
   envFromSecrets: []
   resources:
     requests: {cpu: 50m, memory: 64Mi}
@@ -41,7 +41,7 @@ worker:
 # Login. With auth.enabled false the server runs with authentication DISABLED and anyone who
 # can reach it can upload, edit and delete. The secret must hold GITHUB_CLIENT_ID,
 # GITHUB_CLIENT_SECRET and SESSION_KEY (base64, at least 32 bytes), and may hold
-# SERVICE_CREDENTIAL.
+# API_TOKEN.
 auth:
   enabled: false
   existingSecret: ""

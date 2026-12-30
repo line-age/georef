@@ -17,7 +17,7 @@ helm template georef deploy/chart \
 |---|---|
 | `baseURL` | Required. Public URL, no trailing slash. IIIF URLs embed it permanently. |
 | `image.tag` | Required. One tag for server and worker, e.g. `sha-<short>` from CI. |
-| `auth.enabled` | Off by default, which means **no login at all**: anyone who reaches the server can upload, edit and delete sheets. When on, it needs `auth.existingSecret` (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_KEY`, optional `SERVICE_CREDENTIAL`) and `auth.allowedTeams`. |
+| `auth.enabled` | Off by default, which means **no login at all**: anyone who reaches the server can upload, edit and delete sheets. When on, it needs `auth.existingSecret` (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_KEY`, optional `API_TOKEN`) and `auth.allowedTeams`. |
 | `storage.*` | The shared volume. `existingClaim` to bring your own. |
 | `database.cnpg.enabled` | `false` to use `database.external` instead. |
 | `cantaloupe.networkPolicy` | Only the server may reach Cantaloupe. Keep it on. |

@@ -84,7 +84,7 @@ to `GET /iiif/…` must pass one of:
 
 1. **GitHub session** — a cookie from a completed OAuth login (same session used
    for write access). The session must have `authenticated=true`.
-2. **Service credential** — `Authorization: Bearer <SERVICE_CREDENTIAL>` header.
+2. **Service credential** — `Authorization: Bearer <API_TOKEN>` header.
    The token is compared with `crypto/subtle.ConstantTimeCompare` to prevent
    timing attacks. This is intended for server-side callers such as the Allmaps
    Tile Server that cannot go through a browser login.
@@ -157,7 +157,7 @@ checked per request inside `resolveReadySheet` after the status check, not by a
 middleware. `AUTH_REQUIRED=false` disables this check along with the rest of
 auth.
 
-The service credential (`SERVICE_CREDENTIAL`) is accepted by `RequireIIIFAuth` and
+The service credential (`API_TOKEN`) is accepted by `RequireIIIFAuth` and
 the per-sheet private check, but **not** by `RequireLogin`. Machine-to-machine
 callers (e.g. the Allmaps Tile Server) can read tiles without a browser session
 but cannot upload or delete sheets.
@@ -174,7 +174,7 @@ but cannot upload or delete sheets.
 | `SESSION_MAX_AGE` | No | Session lifetime in seconds; default `604800` (7 days) |
 | `SECURE_COOKIES` | No | Set `false` for local development over HTTP; default `true` |
 | `IIIF_AUTH_REQUIRED` | No | Set `true` to require auth on all IIIF endpoints globally; default `false`. Independent of `AUTH_REQUIRED` — see section above |
-| `SERVICE_CREDENTIAL` | When `IIIF_AUTH_REQUIRED=true` | Bearer token for server-side IIIF access |
+| `API_TOKEN` | When `IIIF_AUTH_REQUIRED=true` | Bearer token for server-side IIIF access |
 
 The OAuth callback URL is not a separate variable — the server builds it as
 `BASE_URL + /auth/callback`. Register that exact URL in the GitHub OAuth App.

@@ -47,7 +47,7 @@ type Config struct {
 	SecureCookies      bool     // set false only in local HTTP development
 	SessionMaxAge      int      // session lifetime in seconds; 0 means use defaultSessionMaxAge (7 days)
 	IIIFAuthRequired   bool     // when true, IIIF endpoints require a session or service credential
-	ServiceCredential  string   // bearer token for machine-to-machine IIIF access (e.g. Allmaps tile server)
+	APIToken           string   // bearer token for programmatic API and IIIF access
 }
 
 // Authenticator handles the GitHub OAuth2 flow, session cookies, and login middleware.
@@ -59,7 +59,7 @@ type Authenticator struct {
 	allowedTeams     map[string]bool
 	teamClient       githubTeamClient
 	iiifAuthRequired bool
-	serviceCredential string
+	apiToken string
 }
 
 // githubTeamClient fetches the teams an OAuth token holder belongs to.
@@ -120,7 +120,7 @@ func New(cfg Config) *Authenticator {
 		allowedTeams:      allowedTeams,
 		teamClient:        &httpTeamClient{oauthConfig: oauthCfg},
 		iiifAuthRequired: cfg.IIIFAuthRequired,
-		serviceCredential: cfg.ServiceCredential,
+		apiToken: cfg.APIToken,
 	}
 }
 
@@ -224,7 +224,7 @@ func (authenticator *Authenticator) IsEnabled() bool {
 // RequireLogin is middleware that rejects requests without a valid session or
 // service credential. Accepts either:
 //   - A valid authenticated GitHub session cookie, or
-//   - Authorization: Bearer <SERVICE_CREDENTIAL> for machine-to-machine access
+//   - Authorization: Bearer <API_TOKEN> for machine-to-machine access
 //
 // Returns 401 when neither is present. When auth is disabled, all requests pass through.
 func (authenticator *Authenticator) RequireLogin(next http.Handler) http.Handler {
@@ -232,11 +232,11 @@ func (authenticator *Authenticator) RequireLogin(next http.Handler) http.Handler
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if authenticator.serviceCredential != "" {
+		if authenticator.apiToken != "" {
 			authHeader := r.Header.Get("Authorization")
 			if strings.HasPrefix(authHeader, bearerPrefix) {
 				providedToken := authHeader[len(bearerPrefix):]
-				if subtle.ConstantTimeCompare([]byte(providedToken), []byte(authenticator.serviceCredential)) == 1 {
+				if subtle.ConstantTimeCompare([]byte(providedToken), []byte(authenticator.apiToken)) == 1 {
 					next.ServeHTTP(w, r)
 					return
 				}
@@ -292,11 +292,11 @@ func (authenticator *Authenticator) IsLoggedIn(r *http.Request) bool {
 	if authenticator.disabled {
 		return true
 	}
-	if authenticator.serviceCredential != "" {
+	if authenticator.apiToken != "" {
 		authHeader := r.Header.Get("Authorization")
 		if strings.HasPrefix(authHeader, bearerPrefix) {
 			provided := authHeader[len(bearerPrefix):]
-			if subtle.ConstantTimeCompare([]byte(provided), []byte(authenticator.serviceCredential)) == 1 {
+			if subtle.ConstantTimeCompare([]byte(provided), []byte(authenticator.apiToken)) == 1 {
 				return true
 			}
 		}
@@ -312,7 +312,7 @@ func (authenticator *Authenticator) IsLoggedIn(r *http.Request) bool {
 // RequireIIIFAuth is middleware that gates IIIF access when IIIF_AUTH_REQUIRED is true.
 // A request passes when:
 //   - IIIF auth is off, or auth is disabled
-//   - the request carries Authorization: Bearer <SERVICE_CREDENTIAL>
+//   - the request carries Authorization: Bearer <API_TOKEN>
 //   - the request has a valid authenticated session
 //
 // All other requests receive 401.
@@ -322,11 +322,11 @@ func (authenticator *Authenticator) RequireIIIFAuth(next http.Handler) http.Hand
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Service credential: machine-to-machine access (e.g. Allmaps tile server).
-		if authenticator.serviceCredential != "" {
+		if authenticator.apiToken != "" {
 			authHeader := r.Header.Get("Authorization")
 			if strings.HasPrefix(authHeader, bearerPrefix) {
 				providedToken := authHeader[len(bearerPrefix):]
-				if subtle.ConstantTimeCompare([]byte(providedToken), []byte(authenticator.serviceCredential)) == 1 {
+				if subtle.ConstantTimeCompare([]byte(providedToken), []byte(authenticator.apiToken)) == 1 {
 					next.ServeHTTP(w, r)
 					return
 				}
