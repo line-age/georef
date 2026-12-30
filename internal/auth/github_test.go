@@ -52,6 +52,61 @@ func TestRequireLogin_NoSession_Returns401(t *testing.T) {
 	}
 }
 
+func TestRequireLogin_ValidServiceCredential_PassesThrough(t *testing.T) {
+	authenticator := auth.New(auth.Config{
+		AuthRequired:       true,
+		GitHubClientID:     "test-client-id",
+		GitHubClientSecret: "test-secret",
+		AllowedTeams:       []string{"lineage/editors"},
+		SessionKey:         make([]byte, 32),
+		SecureCookies:      false,
+		ServiceCredential:  "super-secret-token",
+	})
+
+	called := false
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/sheets", nil)
+	req.Header.Set("Authorization", "Bearer super-secret-token")
+	rec := httptest.NewRecorder()
+	authenticator.RequireLogin(next).ServeHTTP(rec, req)
+
+	if !called {
+		t.Error("expected next handler to be called with valid service credential")
+	}
+	if rec.Code != http.StatusOK {
+		t.Errorf("want 200, got %d", rec.Code)
+	}
+}
+
+func TestRequireLogin_WrongServiceCredential_Returns401(t *testing.T) {
+	authenticator := auth.New(auth.Config{
+		AuthRequired:       true,
+		GitHubClientID:     "test-client-id",
+		GitHubClientSecret: "test-secret",
+		AllowedTeams:       []string{"lineage/editors"},
+		SessionKey:         make([]byte, 32),
+		SecureCookies:      false,
+		ServiceCredential:  "super-secret-token",
+	})
+
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/sheets", nil)
+	req.Header.Set("Authorization", "Bearer wrong-token")
+	rec := httptest.NewRecorder()
+	authenticator.RequireLogin(next).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("want 401, got %d", rec.Code)
+	}
+}
+
 func TestLogoutHandler_ClearsSession(t *testing.T) {
 	authenticator := auth.New(auth.Config{
 		GitHubClientID:     "test-client-id",

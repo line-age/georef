@@ -221,14 +221,28 @@ func (authenticator *Authenticator) IsEnabled() bool {
 	return !authenticator.disabled
 }
 
-// RequireLogin is middleware that rejects requests without a valid session.
-// Returns 401 when no authenticated session exists.
-// When auth is disabled, all requests pass through.
+// RequireLogin is middleware that rejects requests without a valid session or
+// service credential. Accepts either:
+//   - A valid authenticated GitHub session cookie, or
+//   - Authorization: Bearer <SERVICE_CREDENTIAL> for machine-to-machine access
+//
+// Returns 401 when neither is present. When auth is disabled, all requests pass through.
 func (authenticator *Authenticator) RequireLogin(next http.Handler) http.Handler {
 	if authenticator.disabled {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if authenticator.serviceCredential != "" {
+			authHeader := r.Header.Get("Authorization")
+			if strings.HasPrefix(authHeader, bearerPrefix) {
+				providedToken := authHeader[len(bearerPrefix):]
+				if subtle.ConstantTimeCompare([]byte(providedToken), []byte(authenticator.serviceCredential)) == 1 {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
+
 		session, err := authenticator.sessionStore.Get(r, sessionName)
 		if err != nil || session.IsNew {
 			writeAuthError(w, http.StatusUnauthorized, msgUnauthorized)
