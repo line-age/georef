@@ -43,7 +43,7 @@ func TestSheetCRUD(t *testing.T) {
 	sheets := sheet.NewRepository(pool)
 	store := storage.NewLocalStore(t.TempDir())
 	const oneGB = 1 << 30
-	handler := api.New(sheets, store, nil, nil, api.Config{
+	handler := api.New(sheets, nil, store, nil, nil, api.Config{
 		BaseURL:              "https://maps.example.com",
 		IIIFImageAPIVersion:  2,
 		IIIFImageAPILevel:    2,

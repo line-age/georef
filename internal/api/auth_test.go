@@ -27,7 +27,7 @@ func newHandlerWithAuth(t *testing.T) *api.Handler {
 		APIToken:           testAPIToken,
 	})
 	const oneGB = 1 << 30
-	return api.New(sheet.NewRepository(pool), storage.NewLocalStore(t.TempDir()), nil, authenticator, api.Config{
+	return api.New(sheet.NewRepository(pool), nil, storage.NewLocalStore(t.TempDir()), nil, authenticator, api.Config{
 		BaseURL:              "https://maps.example.com",
 		IIIFImageAPIVersion:  2,
 		IIIFImageAPILevel:    2,
