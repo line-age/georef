@@ -14,6 +14,11 @@ tags:
     description: GitHub OAuth login flow. See `docs/auth.md` for the full design.
   - name: Sheets
     description: Sheet management — upload, query, update and delete sheet records.
+  - name: Uploads
+    description: |
+      Multipart upload API for files too large for a single HTTP request.
+      Split the file into chunks, upload each chunk, then call complete to assemble
+      and create the sheet. Requires `API_TOKEN` or a GitHub session.
   - name: IIIF
     description: |
       IIIF Image API (tiles and info.json) and Presentation API (manifests).
@@ -335,6 +340,155 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /uploads:
+    post:
+      tags: [Uploads]
+      summary: Initiate a multipart upload
+      description: |
+        Declares intent to upload a large file in multiple chunks. Returns an
+        `upload_id` that is used in subsequent part uploads and the complete call.
+
+        The client must know the total number of parts before calling this endpoint.
+        Choose a chunk size at or below `MAX_PART_SIZE` (default 200 MB) and divide
+        `ceil(file_size / chunk_size)` to get `total_parts`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitiateUploadRequest"
+            example:
+              title: "Topographic survey 1:25000 — Sheet 42"
+              total_parts: 5
+      responses:
+        "201":
+          description: Upload session created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InitiateUploadResponse"
+              example:
+                upload_id: "01JEMKR9VXYZ0000000000000"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /uploads/{upload_id}/parts/{n}:
+    parameters:
+      - name: upload_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Upload session ID returned by `POST /uploads`.
+        example: "01JEMKR9VXYZ0000000000000"
+      - name: n
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: 1-indexed part number. Must be ≤ `total_parts`.
+        example: 1
+
+    put:
+      tags: [Uploads]
+      summary: Upload one chunk
+      description: |
+        Uploads a single chunk of the file as raw binary. The body must not
+        exceed `MAX_PART_SIZE` (default 200 MB).
+
+        Parts may be uploaded in any order. Re-uploading a part number is safe —
+        the new data overwrites the previous chunk.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: Part stored successfully.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Upload session not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "upload not found"
+        "413":
+          description: Chunk exceeds `MAX_PART_SIZE`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "part exceeds maximum upload size"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /uploads/{upload_id}/complete:
+    parameters:
+      - name: upload_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Upload session ID returned by `POST /uploads`.
+        example: "01JEMKR9VXYZ0000000000000"
+
+    post:
+      tags: [Uploads]
+      summary: Complete a multipart upload
+      description: |
+        Assembles all received parts in order (1 … N), stores the result as the
+        original scan, creates a sheet record with `status=processing`, and queues
+        the conversion worker. The upload session and all temporary chunks are
+        deleted after the sheet is created.
+
+        Returns `409 Conflict` if any part has not yet been received.
+        After a successful complete the upload session no longer exists; calling
+        complete again returns `404`.
+      responses:
+        "202":
+          description: |
+            Assembly complete. Sheet created with `status=processing`.
+            The returned URLs are stable and can be embedded in georeference
+            annotations immediately.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Upload session not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "upload not found"
+        "409":
+          description: One or more parts have not yet been received.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "not all parts have been received"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -669,6 +823,50 @@ components:
         rights_note:
           type: string
           description: Rights note (optional; empty string clears the field).
+
+    InitiateUploadRequest:
+      type: object
+      required:
+        - title
+        - total_parts
+      properties:
+        title:
+          type: string
+          description: Display title for the map sheet.
+          example: "Topographic survey 1:25000 — Sheet 42"
+        institution:
+          type: string
+          description: Holding institution (optional).
+          example: "National Map Archive"
+        source_url:
+          type: string
+          description: URL of the original source record (optional).
+          example: "https://example.com/maps/42"
+        rights_note:
+          type: string
+          description: Rights or licensing note (optional).
+          example: "Public domain"
+        public:
+          type: boolean
+          description: Whether the sheet is publicly visible. Default true.
+          default: true
+        total_parts:
+          type: integer
+          minimum: 1
+          description: Total number of chunks the client will upload.
+          example: 5
+
+    InitiateUploadResponse:
+      type: object
+      required:
+        - upload_id
+      properties:
+        upload_id:
+          type: string
+          description: |
+            Upload session identifier. Pass this in `PUT /uploads/{upload_id}/parts/{n}`
+            and `POST /uploads/{upload_id}/complete`.
+          example: "01JEMKR9VXYZ0000000000000"
 
     ErrorResponse:
       type: object
