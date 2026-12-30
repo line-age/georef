@@ -97,18 +97,22 @@
 (function () {
   'use strict';
 
-  var form = document.getElementById('uploadForm');
-  var submitBtn = document.getElementById('submitBtn');
-  var statusBox = document.getElementById('status');
-  var progressWrap = document.getElementById('progressWrap');
-  var progressLabel = document.getElementById('progressLabel');
-  var progressFill = document.getElementById('progressFill');
-  var pollTimer = null;
+  var CHUNK_SIZE = {{.MaxPartSize}};  // bytes; must match MAX_PART_SIZE on the server
 
-  function setProgress(percent) {
+  var form       = document.getElementById('uploadForm');
+  var submitBtn  = document.getElementById('submitBtn');
+  var statusBox  = document.getElementById('status');
+  var progressWrap  = document.getElementById('progressWrap');
+  var progressLabel = document.getElementById('progressLabel');
+  var progressFill  = document.getElementById('progressFill');
+  var pollTimer  = null;
+  var aborted    = false;
+
+  function setProgress(partsUploaded, totalParts, label) {
+    var pct = totalParts > 0 ? Math.round((partsUploaded / totalParts) * 100) : 0;
     progressWrap.style.display = 'block';
-    progressLabel.textContent = 'Uploading… ' + percent + '%';
-    progressFill.style.width = percent + '%';
+    progressLabel.textContent = label || ('Uploading… ' + pct + '% (' + partsUploaded + ' / ' + totalParts + ' parts)');
+    progressFill.style.width = pct + '%';
   }
 
   function hideProgress() {
@@ -132,19 +136,18 @@
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
-  function pollSheet(id) {
+  function pollSheet(sheetID) {
     pollTimer = setInterval(function () {
-      fetch('/sheets/' + id)
-        .then(function (response) { return response.json(); })
+      fetch('/sheets/' + sheetID)
+        .then(function (r) { return r.json(); })
         .then(function (data) {
           if (data.status === 'ready') {
             stopPolling();
             showStatus('ok',
               '<strong>Ready</strong><pre>' +
-              'ID: ' + escapeHTML(data.id) + '\n' +
+              'ID: '       + escapeHTML(data.id)           + '\n' +
               'IIIF base: ' + escapeHTML(data.iiif_base_url) + '\n' +
-              'Manifest: ' + escapeHTML(data.manifest_url) +
-              '</pre>');
+              'Manifest: '  + escapeHTML(data.manifest_url)  + '</pre>');
             submitBtn.disabled = false;
           } else if (data.status === 'failed') {
             stopPolling();
@@ -160,16 +163,33 @@
         })
         .catch(function (err) {
           stopPolling();
-          showStatus('error', '<strong>Polling error:</strong> ' + err.message);
+          showStatus('error', '<strong>Polling error:</strong> ' + escapeHTML(err.message));
           submitBtn.disabled = false;
         });
     }, 3000);
+  }
+
+  // uploadPart sends one chunk and returns a Promise that resolves on 204.
+  function uploadPart(uploadID, partNumber, chunk) {
+    return fetch('/uploads/' + uploadID + '/parts/' + partNumber, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: chunk,
+    }).then(function (response) {
+      if (!response.ok) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          throw new Error('Part ' + partNumber + ' failed (' + response.status + '): ' +
+            (data.error || 'unknown error'));
+        });
+      }
+    });
   }
 
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     stopPolling();
     hideProgress();
+    aborted = false;
 
     var titleVal = document.getElementById('title').value.trim();
     if (!titleVal) {
@@ -182,62 +202,89 @@
       return;
     }
 
-    var formData = new FormData();
-    formData.append('title', titleVal);
-    formData.append('institution', document.getElementById('institution').value);
-    formData.append('source_url', document.getElementById('source_url').value);
-    formData.append('rights_note', document.getElementById('rights_note').value);
-    formData.append('public', document.getElementById('public').value);
-    formData.append('file', fileInput.files[0]);
+    var file       = fileInput.files[0];
+    var totalParts = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
 
     submitBtn.disabled = true;
     statusBox.style.display = 'none';
-    setProgress(0);
+    setProgress(0, totalParts);
 
-    var xhr = new XMLHttpRequest();
-
-    xhr.upload.addEventListener('progress', function (event) {
-      if (event.lengthComputable) {
-        setProgress(Math.round((event.loaded / event.total) * 100));
+    // Step 1: initiate the upload.
+    fetch('/uploads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title:       titleVal,
+        institution: document.getElementById('institution').value,
+        source_url:  document.getElementById('source_url').value,
+        rights_note: document.getElementById('rights_note').value,
+        public:      document.getElementById('public').value === 'true',
+        total_parts: totalParts,
+      }),
+    })
+    .then(function (response) {
+      if (response.status === 401 || response.status === 403) {
+        throw new Error('__auth__');
       }
-    });
+      if (!response.ok) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          throw new Error(data.error || 'failed to initiate upload (' + response.status + ')');
+        });
+      }
+      return response.json();
+    })
+    .then(function (data) {
+      var uploadID   = data.upload_id;
+      var partNumber = 1;
 
-    xhr.addEventListener('load', function () {
+      // Step 2: upload parts sequentially.
+      function uploadNextPart() {
+        if (aborted) return Promise.reject(new Error('Upload cancelled.'));
+        if (partNumber > totalParts) return Promise.resolve();
+
+        var start = (partNumber - 1) * CHUNK_SIZE;
+        var chunk = file.slice(start, start + CHUNK_SIZE);
+        var currentPart = partNumber;
+        partNumber++;
+
+        return uploadPart(uploadID, currentPart, chunk)
+          .then(function () {
+            setProgress(currentPart, totalParts);
+            return uploadNextPart();
+          });
+      }
+
+      return uploadNextPart().then(function () { return uploadID; });
+    })
+    .then(function (uploadID) {
+      // Step 3: complete the upload.
+      setProgress(totalParts, totalParts, 'Assembling…');
+      return fetch('/uploads/' + uploadID + '/complete', { method: 'POST' });
+    })
+    .then(function (response) {
+      if (!response.ok) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          throw new Error(data.error || 'complete failed (' + response.status + ')');
+        });
+      }
+      return response.json();
+    })
+    .then(function (data) {
       hideProgress();
-      var data;
-      try { data = JSON.parse(xhr.responseText); } catch (parseError) { data = {}; }
-      if (xhr.status === 401 || xhr.status === 403) {
-        submitBtn.disabled = false;
+      showStatus('info',
+        '<strong>Uploaded — converting&hellip;</strong>' +
+        '<pre>ID: ' + escapeHTML(data.id) + '</pre>');
+      pollSheet(data.id);
+    })
+    .catch(function (err) {
+      hideProgress();
+      submitBtn.disabled = false;
+      if (err.message === '__auth__') {
         showStatus('error', '<strong>Not authorised.</strong> Please log in and try again.');
-        return;
-      }
-      if (xhr.status === 202) {
-        showStatus('info',
-          '<strong>Uploaded — converting&hellip;</strong>' +
-          '<pre>ID: ' + escapeHTML(data.id) + '</pre>');
-        pollSheet(data.id);
       } else {
-        submitBtn.disabled = false;
-        showStatus('error',
-          '<strong>Upload failed (' + escapeHTML(xhr.status) + '):</strong> ' +
-          escapeHTML(data.error ? data.error : 'unknown error'));
+        showStatus('error', '<strong>Upload failed:</strong> ' + escapeHTML(err.message));
       }
     });
-
-    xhr.addEventListener('error', function () {
-      hideProgress();
-      submitBtn.disabled = false;
-      showStatus('error', '<strong>Network error — upload failed.</strong>');
-    });
-
-    xhr.addEventListener('abort', function () {
-      hideProgress();
-      submitBtn.disabled = false;
-      showStatus('error', '<strong>Upload cancelled.</strong>');
-    });
-
-    xhr.open('POST', '/sheets');
-    xhr.send(formData);
   });
 }());
 </script>
