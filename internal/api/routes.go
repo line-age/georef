@@ -30,9 +30,9 @@ func (handler *Handler) Routes() http.Handler {
 	router.Get("/auth/callback", handler.authenticator.CallbackHandler)
 	router.Post("/auth/logout", handler.authenticator.LogoutHandler)
 
-	// Sheet API — reads are open; writes require a GitHub login in an allowed team.
-	router.Get("/sheets", handler.listSheets)
-	router.Get("/sheets/{id}", handler.getSheet)
+	// Sheet API — all endpoints require a GitHub session or API_TOKEN bearer token.
+	router.With(handler.authenticator.RequireLogin).Get("/sheets", handler.listSheets)
+	router.With(handler.authenticator.RequireLogin).Get("/sheets/{id}", handler.getSheet)
 	router.With(handler.authenticator.RequireLogin).Post("/sheets", handler.uploadSheet)
 	router.With(handler.authenticator.RequireLogin).Patch("/sheets/{id}", handler.updateSheet)
 	router.With(handler.authenticator.RequireLogin).Delete("/sheets/{id}", handler.deleteSheet)
